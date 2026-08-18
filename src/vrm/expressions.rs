@@ -544,7 +544,8 @@ fn bind_expressions(
         };
         for &(entity, index, bind_weight) in &entry.binds {
             if let Ok(mut morph_weights) = morph_query.get_mut(entity) {
-                morph_weights.weights_mut()[index] += final_weight * bind_weight;
+                let weight = &mut morph_weights.weights_mut()[index];
+                *weight = (*weight + final_weight * bind_weight).clamp(0.0, 1.0);
             }
         }
     }
@@ -963,6 +964,35 @@ mod tests {
             "Expected additive 0.3 + 0.5 = 0.8, got {}",
             morph.weights()[0]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn test_additive_accumulation_clamps_at_one() -> TestResult {
+        let mut app = test_app();
+        app.add_plugins(VrmExpressionPlugin);
+
+        let mesh_entity = app
+            .world_mut()
+            .spawn(MorphWeights::new(vec![0.0], None)?)
+            .id();
+
+        for expression_weight in [0.7, 0.6] {
+            app.world_mut().spawn((
+                Transform::from_translation(Vec3::new(expression_weight, 0.0, 0.0)),
+                RetargetExpressionNodes(vec![BindExpressionNode {
+                    expression_entity: mesh_entity,
+                    index: 0,
+                    weight: 1.0,
+                }]),
+                ExpressionCategoryTag(ExpressionCategory::Other),
+                default_override_settings(),
+            ));
+        }
+        app.update();
+
+        let morph = app.world().get::<MorphWeights>(mesh_entity).unwrap();
+        assert!((morph.weights()[0] - 1.0).abs() < f32::EPSILON);
         Ok(())
     }
 
