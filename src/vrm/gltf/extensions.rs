@@ -22,9 +22,13 @@ impl VrmExtensions {
     pub fn new(json: &serde_json::map::Map<String, serde_json::Value>) -> AppResult<Self> {
         Ok(Self {
             vrmc_vrm: serde_json::from_value(obtain_vrmc_vrm(json)?)?,
-            vrmc_spring_bone: obtain_vrmc_springs(json)
-                .ok()
-                .map(|v| serde_json::from_value(v).unwrap()),
+            vrmc_spring_bone: json
+                .get("VRMC_springBone")
+                .cloned()
+                .map(|value| {
+                    serde_json::from_value(value).context("Invalid VRMC_springBone extension")
+                })
+                .transpose()?,
         })
     }
 
@@ -67,11 +71,45 @@ pub(crate) fn obtain_vrmc_vrm(
         .clone())
 }
 
-pub(crate) fn obtain_vrmc_springs(
-    json: &serde_json::map::Map<String, serde_json::Value>
-) -> AppResult<serde_json::Value> {
-    Ok(json
-        .get("VRMC_springBone")
-        .context("Not found VRMC_springBone")?
-        .clone())
+#[cfg(test)]
+mod tests {
+    use super::VrmExtensions;
+    use serde_json::{Map, Value, json};
+
+    fn extension_map(spring_bone: Option<Value>) -> Map<String, Value> {
+        let mut extensions = Map::from_iter([(
+            "VRMC_vrm".to_string(),
+            json!({
+                "expressions": null,
+                "humanoid": { "humanBones": {} },
+                "lookAt": null,
+                "meta": null,
+                "specVersion": "1.0"
+            }),
+        )]);
+        if let Some(spring_bone) = spring_bone {
+            extensions.insert("VRMC_springBone".to_string(), spring_bone);
+        }
+        extensions
+    }
+
+    #[test]
+    fn absent_spring_bone_extension_is_optional() {
+        let extensions = VrmExtensions::new(&extension_map(None)).unwrap();
+
+        assert!(extensions.vrmc_spring_bone.is_none());
+    }
+
+    #[test]
+    fn malformed_spring_bone_extension_returns_error() {
+        let extensions = extension_map(Some(json!({
+            "specVersion": "1.0",
+            "colliders": null
+        })));
+
+        let error = VrmExtensions::new(&extensions)
+            .err()
+            .expect("malformed SpringBone must fail");
+        assert!(error.to_string().contains("Invalid VRMC_springBone"));
+    }
 }

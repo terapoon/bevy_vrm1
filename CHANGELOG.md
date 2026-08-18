@@ -1,3 +1,11 @@
+## Unreleased
+
+### Bug Fixes
+
+- Returned malformed `VRMC_springBone` extensions as errors instead of panicking or ignoring them
+- Clamped accumulated morph target weights to prevent over-deformation
+- Preserved hips translation across rigs whose parent nodes use different rotations or scales
+
 ## v0.9.2
 
 [Release Notes](https://github.com/not-elm/bevy_vrm1/releases/tag/v0.9.2)
